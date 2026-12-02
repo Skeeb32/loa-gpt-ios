@@ -34,7 +34,7 @@ Your employer controls its employee and leave records and may retain them under 
 
 ## 8. Contact
 
-For account access, request status, or workplace record questions, contact your organization’s HR administrator. For app or service questions, use the LOA GPT support contact provided by your organization.
+For account access, request status, or workplace record questions, contact your organization’s HR administrator. LOA GPT support: **[ADD SUPPORT EMAIL OR SUPPORT URL]**.
 
 ---
 

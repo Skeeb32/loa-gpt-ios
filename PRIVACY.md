@@ -24,17 +24,17 @@ Leave requests and optional notes can reveal personal or health-related circumst
 
 ## Storage, retention, and deletion
 
-The authentication session is stored on the device until you sign out or it expires. Organization records are stored in the organization’s Supabase project. The app operator does not set the employer’s employment-record retention schedule; your employer may need to retain records under its policies or legal obligations.
+The authentication session is stored on the device until you sign out or it expires. Organization records are stored in the organization’s Supabase project. Organization record retention rule: **[ADD THE RETENTION PERIOD OR RULE FOR ORGANIZATION RECORDS]**. Your employer may need to retain records under its policies or legal obligations.
 
-To request access, correction, deletion, or removal of your account, contact your organization’s HR administrator through its usual support channel. HR may need to coordinate with the service operator to process an account request and explain any records that must be retained. Deleting the app from your device does not delete organization records.
+Account deletion process: **[ADD IN-APP DELETION STEPS OR A DIRECT URL TO REQUEST DELETION]**. Deleting the app from your device does not delete organization records.
 
 ## Your choices and security
 
-You can sign out in the app to end the local session. Your organization administrator can help with account access or profile corrections. The app relies on Supabase authentication and the organization’s configured access policies. No internet service can guarantee absolute security.
+You can sign out in the app to end the local session. Your organization administrator can help with account access or profile corrections. Privacy support contact: **[ADD PRIVACY SUPPORT EMAIL OR URL]**. The app relies on Supabase authentication and the organization’s configured access policies. No internet service can guarantee absolute security.
 
 ## Changes and questions
 
-This policy may be updated when app behavior or data practices change. The updated date above will change when it is revised. For privacy requests, contact your organization’s HR administrator and ask them to route the request to the LOA GPT service operator using the support contact provided by your organization.
+This policy may be updated when app behavior or data practices change. The updated date above will change when it is revised.
 
 ---
 
