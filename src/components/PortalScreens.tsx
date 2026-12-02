@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Link } from 'expo-router';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { randomUUID } from 'expo-crypto';
 import { StatusBar } from 'expo-status-bar';
@@ -51,7 +52,8 @@ export function SignInScreen() {
 
   return <SafeAreaView style={styles.safe}>
     <StatusBar style="dark"/>
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.authLayout}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.authKeyboard}>
+    <ScrollView contentContainerStyle={styles.authLayout} keyboardShouldPersistTaps="handled">
       <View style={styles.brandLine}><BrandMark/><Text style={styles.brandName}>LOA GPT<Text style={styles.brandSub}>  ·  LEAVE, ORGANIZED</Text></Text></View>
       <View style={styles.authHero}><Text style={styles.eyebrow}>SECURE EMPLOYEE & HR ACCESS</Text><Text style={styles.heroTitle}>Time away,<Text style={styles.heroEm}> with clarity.</Text></Text><Text style={styles.heroCopy}>Sign in to request time off or manage your organization’s leave.</Text></View>
       <View style={styles.authCard}>
@@ -62,7 +64,13 @@ export function SignInScreen() {
         <PrimaryButton title={busy ? 'Signing in…' : 'Sign in'} onPress={submit} disabled={busy} loading={busy}/>
         <View style={styles.authFoot}><Text style={styles.authFootText}>New employee? Ask your HR admin to add your work email, then register and link your account in the web portal.</Text></View>
       </View>
-      <Text style={styles.privacyNote}>Your records stay inside your organization’s Supabase workspace.</Text>
+      <Text style={styles.privacyNote}>Your records are handled through your organization’s LOA GPT workspace.</Text>
+      <View style={styles.legalLinks}>
+        <Link href="/terms" style={styles.legalLink}>Terms of Service</Link>
+        <Text style={styles.legalDivider}>·</Text>
+        <Link href="/privacy" style={styles.legalLink}>Privacy Policy</Link>
+      </View>
+    </ScrollView>
     </KeyboardAvoidingView>
   </SafeAreaView>;
 }
@@ -316,6 +324,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.canvas },
   pageContent: { paddingBottom: 30 },
   authLayout: { flex: 1, justifyContent: 'center', paddingHorizontal: 22, paddingTop: 12, paddingBottom: 20 },
+  authKeyboard: { flex: 1 },
   brandLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   brandMark: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.purple, alignItems: 'center', justifyContent: 'center', shadowColor: colors.purple, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.22, shadowRadius: 9, elevation: 5 },
   brandMarkInverse: { backgroundColor: '#FFFFFF20', borderWidth: 1, borderColor: '#FFFFFF45', shadowOpacity: 0 },
@@ -336,6 +345,9 @@ const styles = StyleSheet.create({
   authFoot: { marginTop: 15, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.line },
   authFootText: { color: colors.muted, fontSize: 10, lineHeight: 16, textAlign: 'center' },
   privacyNote: { marginTop: 22, color: colors.soft, fontSize: 9, textAlign: 'center' },
+  legalLinks: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, marginTop: 10, paddingBottom: 12 },
+  legalLink: { color: colors.muted, fontSize: 10, textDecorationLine: 'underline' },
+  legalDivider: { color: colors.soft, fontSize: 10 },
   primaryButton: { minHeight: 47, marginTop: 18, paddingHorizontal: 16, borderRadius: 11, backgroundColor: colors.purple, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, shadowColor: colors.purple, shadowOffset: { width: 0, height: 7 }, shadowOpacity: 0.19, shadowRadius: 12, elevation: 3 },
   primaryButtonCompact: { minHeight: 36, marginTop: 0, paddingHorizontal: 14, borderRadius: 9, shadowOpacity: 0 },
   primaryButtonText: { color: colors.white, fontSize: 11, fontWeight: '700' },
