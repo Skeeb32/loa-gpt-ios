@@ -25,15 +25,15 @@ type Employee = { id: string; full_name: string; employee_number: string; depart
 type LeaveCase = { id: string; employee_id: string; leave_type: string; status: string; start_date: string; current_return_date: string; actual_return_date: string | null; approved_leave_days: number | null; employee: Pick<Employee, 'full_name' | 'employee_number'> | null };
 type LeaveRequest = { id: string; employee_id: string; leave_type: string; other_details: string | null; start_date: string; end_date: string; day_part: 'FULL_DAY' | 'MORNING' | 'AFTERNOON'; notes: string | null; status: string; created_at: string; review_note: string | null; employee: Pick<Employee, 'full_name' | 'employee_number' | 'department'> | null };
 type MobileFmlaEntitlement = { id: string; period_start: string; period_end: string; eligibility_status: string; weekly_scheduled_hours: number; entitlement_hours: number };
-type MobileFmlaUsage = { entitlement_id: string; hours_used: number; usage_kind?: string };
-type PortalData = { employee: Employee; companyName: string; requests: LeaveRequest[]; fmla: MobileFmlaEntitlement[]; fmlaUsage: MobileFmlaUsage[] };
+type MobileFmlaBalance = { as_of_date: string; window_start: string; window_end: string; calculation_method: string; total_entitlement_hours: number; used_hours: number; planned_hours: number; remaining_hours: number };
+type PortalData = { employee: Employee; companyName: string; requests: LeaveRequest[]; fmla: MobileFmlaEntitlement[]; fmlaBalances: Record<string, MobileFmlaBalance> };
 type AdminData = { companyName: string; employees: Employee[]; cases: LeaveCase[]; requests: LeaveRequest[] };
 
 const colors = {
   ink: '#20212B', muted: '#777B8D', soft: '#9A9DAC', line: '#E8E8EF', canvas: '#F6F6FA', white: '#FFFFFF',
   purple: '#6754D5', purpleDark: '#4E3BC0', lavender: '#F0EEFF', green: '#218568', greenBg: '#E9F6EF', amber: '#A96D17', amberBg: '#FFF4E3', red: '#B94E5C', redBg: '#FFF0F2', navy: '#20223A',
 };
-const leaveTypes = ['Vacation', 'Sick Leave', 'Personal Day', 'Unpaid Leave', 'FMLA-related leave request', 'CFRA leave request', 'Pregnancy disability leave request', 'Other'];
+const leaveTypes = ['Vacation', 'Sick Leave', 'Personal Day', 'Unpaid Leave', 'Personal Medical Leave — FMLA', 'Parental Bonding Leave — FMLA', 'Family Medical Leave — FMLA', 'Military Qualifying Leave — FMLA', 'CFRA Leave — California', 'Pregnancy Disability Leave (PDL) — California', 'Other'];
 const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const fromISO = (value: string) => new Date(`${value}T12:00:00`);
 const prettyDate = (value: string, year = true) => fromISO(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) });
@@ -246,15 +246,23 @@ export function EmployeePortal({ profile, onSignOut }: { profile: Profile; onSig
   const [picker, setPicker] = useState<'start' | 'end' | null>(null);
 
   const refresh = useCallback(async () => {
-    const [employeeResult, companyResult, requestsResult, fmlaResult, fmlaUsageResult] = await Promise.all([
+    const [employeeResult, companyResult, requestsResult, fmlaResult] = await Promise.all([
       supabase.from('employees').select('id,full_name,employee_number,department,expected_annual_leave_days,residence_state,work_state').eq('id', profile.employee_id!).eq('active', true).single(),
       supabase.from('organizations').select('name').eq('id', profile.organization_id).single(),
       supabase.from('leave_requests').select('id,employee_id,leave_type,other_details,start_date,end_date,day_part,notes,status,created_at,review_note,employee:employees(full_name,employee_number,department)').eq('employee_id', profile.employee_id!).order('created_at', { ascending: false }),
       supabase.from('fmla_entitlements').select('id,period_start,period_end,eligibility_status,weekly_scheduled_hours,entitlement_hours').eq('employee_id', profile.employee_id!).order('period_start', { ascending: false }),
-      supabase.from('fmla_usage').select('entitlement_id,hours_used,usage_kind').order('work_date', { ascending: false }),
     ]);
-    if (employeeResult.error || companyResult.error || requestsResult.error || fmlaResult.error || fmlaUsageResult.error) setIssue('Could not load your company profile or requests. Pull down to refresh or contact HR.');
-    else setData({ employee: employeeResult.data as Employee, companyName: companyResult.data.name, requests: (requestsResult.data ?? []) as unknown as LeaveRequest[], fmla: (fmlaResult.data ?? []) as MobileFmlaEntitlement[], fmlaUsage: (fmlaUsageResult.data ?? []) as MobileFmlaUsage[] });
+    if (employeeResult.error || companyResult.error || requestsResult.error || fmlaResult.error) setIssue('Could not load your company profile or requests. Pull down to refresh or contact HR.');
+    else {
+      const periods = (fmlaResult.data ?? []) as MobileFmlaEntitlement[];
+      const balances = await Promise.all(periods.map(async period => {
+        const { data, error } = await supabase.rpc('calculate_fmla_balance', { p_entitlement_id: period.id });
+        const rows = Array.isArray(data) ? data as MobileFmlaBalance[] : [];
+        return { id: period.id, balance: rows[0], error };
+      }));
+      if (balances.some(result => result.error)) setIssue('Your profile loaded, but the FMLA balance could not be calculated. Please contact HR.');
+      setData({ employee: employeeResult.data as Employee, companyName: companyResult.data.name, requests: (requestsResult.data ?? []) as unknown as LeaveRequest[], fmla: periods, fmlaBalances: Object.fromEntries(balances.filter(result => result.balance).map(result => [result.id, result.balance!])) });
+    }
     setLoading(false);
   }, [profile.employee_id, profile.organization_id]);
 
@@ -304,9 +312,9 @@ export function EmployeePortal({ profile, onSignOut }: { profile: Profile; onSig
       <View style={styles.employeeHero}><TopBar title="LOA GPT" subtitle={data.companyName} onSignOut={onSignOut} light/><Text style={styles.eyebrowLight}>EMPLOYEE SELF-SERVICE</Text><Text style={styles.adminTitle}>Your time,<Text style={styles.heroEmLight}> your way.</Text></Text><Text style={styles.adminHeroCopy}>Send a time-off request to your HR team and track its status here.</Text></View>
       <View style={styles.employeeSummary}><View><Text style={styles.summaryLabel}>{currentYear} APPROVED DAYS</Text><Text style={styles.summaryValue}>{yearDays}<Text style={styles.summaryExpected}> / {data.employee.expected_annual_leave_days ?? '—'} expected</Text></Text><Text style={styles.summaryExpected}>Residence: {data.employee.residence_state ?? 'Not set'} · Work: {data.employee.work_state ?? 'Not set'}</Text></View><View style={styles.summaryIcon}><Text style={styles.summaryIconText}>↗</Text></View></View>
       {data.fmla.map(period => {
-        const used = data.fmlaUsage.filter(item => item.entitlement_id === period.id && item.usage_kind !== 'PLANNED').reduce((sum, item) => sum + Number(item.hours_used), 0);
+        const balance = data.fmlaBalances[period.id];
         const status = period.eligibility_status === 'ELIGIBLE' ? 'HR reviewed as eligible' : period.eligibility_status === 'NOT_ELIGIBLE' ? 'HR reviewed as not eligible' : 'Pending HR review';
-        return <View key={period.id} style={styles.employeeSummary}><View><Text style={styles.summaryLabel}>FMLA HOURS · {status.toUpperCase()}</Text><Text style={styles.summaryValue}>{Math.max(0, Number(period.entitlement_hours) - used).toLocaleString()}<Text style={styles.summaryExpected}> hours left</Text></Text><Text style={styles.summaryExpected}>{used.toLocaleString()} used of {Number(period.entitlement_hours).toLocaleString()} · {prettyDate(period.period_start)} – {prettyDate(period.period_end)}</Text></View><View style={styles.summaryIcon}><Text style={styles.summaryIconText}>◷</Text></View></View>;
+        return <View key={period.id} style={styles.employeeSummary}><View><Text style={styles.summaryLabel}>FMLA HOURS · {status.toUpperCase()}</Text><Text style={styles.summaryValue}>{period.eligibility_status === 'ELIGIBLE' && balance ? Number(balance.remaining_hours).toLocaleString() : '—'}<Text style={styles.summaryExpected}>{period.eligibility_status === 'ELIGIBLE' && balance ? ' hours left' : ' balance unavailable'}</Text></Text><Text style={styles.summaryExpected}>{balance ? `${Number(balance.used_hours).toLocaleString()} used · ${Number(balance.planned_hours).toLocaleString()} planned of ${Number(balance.total_entitlement_hours).toLocaleString()} · as of ${prettyDate(balance.as_of_date)}` : 'Ask HR to refresh the balance.'}</Text></View><View style={styles.summaryIcon}><Text style={styles.summaryIconText}>◷</Text></View></View>;
       })}
       <View style={styles.formCard}>
         <View style={styles.sectionHeader}><View><Text style={styles.sectionTitle}>Request time off</Text><Text style={styles.muted}>Your request is not approved until HR reviews it.</Text></View></View>
