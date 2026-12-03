@@ -33,7 +33,7 @@ Both experiences use the existing backend tables and RPC functions; this app doe
 
 ```mermaid
 flowchart TD
-    A[Open app] --> B[Supabase email and password sign-in]
+    A[Open app] --> B[Supabase password, social, or company SSO sign-in]
     B --> C[Load company profile]
     C -->|Employee profile| D[Employee portal]
     C -->|HR profile| E[HR portal]
@@ -48,6 +48,8 @@ flowchart TD
 - **Expo SDK 58** and **React Native 0.88** with TypeScript
 - **Expo Router** for app routes
 - **Supabase Auth** and the existing `profiles`, `organizations`, `employees`, `leave_cases`, and `leave_requests` data
+- Supabase OAuth sign-in for Google, Microsoft, and Apple, plus domain-based company SSO
+- **Expo WebBrowser** authentication sessions with an app deep-link callback
 - Supabase RPCs `submit_time_off_request` and `review_leave_request` for request submission and HR decisions
 - **Expo SQLite** localStorage adapter for persisted Supabase sessions on native devices
 - **React Native Gesture Handler**, **Reanimated**, **Safe Area Context**, and the native date picker
@@ -86,7 +88,17 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
 
 These values are used by the client app. Never put a Supabase `service_role` key or other server secret in an `EXPO_PUBLIC_` variable.
 
-### 3. Start the app
+### 3. Enable sign-in providers
+
+In Supabase **Authentication → URL Configuration**, add this mobile callback URL to the allowed redirect URLs:
+
+```text
+loagpt://auth/callback
+```
+
+Enable and configure Google, Azure (Microsoft), and Apple under **Authentication → Sign In / Providers** if you want those buttons to work. Company SSO uses the work email's domain to discover a configured SAML SSO provider; register that domain and configure the identity provider in Supabase first. Provider credentials and SSO setup are managed by the organization and are not included in this repository.
+
+### 4. Start the app
 
 For Expo Go where supported:
 

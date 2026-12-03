@@ -13,23 +13,27 @@ import {
   View,
 } from 'react-native';
 import { Link } from 'expo-router';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { randomUUID } from 'expo-crypto';
 import { StatusBar } from 'expo-status-bar';
 import { supabase } from '../lib/supabase';
 
 type Profile = { id: string; full_name: string; role: 'HR_ADMIN' | 'HR_SPECIALIST' | 'HR_VIEWER'; organization_id: string; employee_id: string | null };
-type Employee = { id: string; full_name: string; employee_number: string; department: string | null; expected_annual_leave_days?: number | null };
+type Employee = { id: string; full_name: string; employee_number: string; department: string | null; expected_annual_leave_days?: number | null; residence_state?: string | null; work_state?: string | null };
 type LeaveCase = { id: string; employee_id: string; leave_type: string; status: string; start_date: string; current_return_date: string; actual_return_date: string | null; approved_leave_days: number | null; employee: Pick<Employee, 'full_name' | 'employee_number'> | null };
 type LeaveRequest = { id: string; employee_id: string; leave_type: string; other_details: string | null; start_date: string; end_date: string; day_part: 'FULL_DAY' | 'MORNING' | 'AFTERNOON'; notes: string | null; status: string; created_at: string; review_note: string | null; employee: Pick<Employee, 'full_name' | 'employee_number' | 'department'> | null };
-type PortalData = { employee: Employee; companyName: string; requests: LeaveRequest[] };
+type MobileFmlaEntitlement = { id: string; period_start: string; period_end: string; eligibility_status: string; weekly_scheduled_hours: number; entitlement_hours: number };
+type MobileFmlaUsage = { entitlement_id: string; hours_used: number; usage_kind?: string };
+type PortalData = { employee: Employee; companyName: string; requests: LeaveRequest[]; fmla: MobileFmlaEntitlement[]; fmlaUsage: MobileFmlaUsage[] };
 type AdminData = { companyName: string; employees: Employee[]; cases: LeaveCase[]; requests: LeaveRequest[] };
 
 const colors = {
   ink: '#20212B', muted: '#777B8D', soft: '#9A9DAC', line: '#E8E8EF', canvas: '#F6F6FA', white: '#FFFFFF',
   purple: '#6754D5', purpleDark: '#4E3BC0', lavender: '#F0EEFF', green: '#218568', greenBg: '#E9F6EF', amber: '#A96D17', amberBg: '#FFF4E3', red: '#B94E5C', redBg: '#FFF0F2', navy: '#20223A',
 };
-const leaveTypes = ['Vacation', 'Sick Leave', 'Personal Day', 'Unpaid Leave', 'Other'];
+const leaveTypes = ['Vacation', 'Sick Leave', 'Personal Day', 'Unpaid Leave', 'FMLA-related leave request', 'CFRA leave request', 'Pregnancy disability leave request', 'Other'];
 const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const fromISO = (value: string) => new Date(`${value}T12:00:00`);
 const prettyDate = (value: string, year = true) => fromISO(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) });
@@ -39,6 +43,7 @@ export function SignInScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [authBusy, setAuthBusy] = useState('');
   const [error, setError] = useState('');
 
   async function submit() {
@@ -48,6 +53,68 @@ export function SignInScreen() {
     if (authError) setError(authError.message.includes('Email not confirmed') ? 'Confirm your work email first, then sign in. If no email arrived, contact your administrator.' : 'We could not sign you in. Check your email and password.');
     else if (data.session) setPassword('');
     setBusy(false);
+  }
+
+  async function finishBrowserAuth(url: string, providerName: string) {
+    const redirectTo = Linking.createURL('auth/callback');
+    const result = await WebBrowser.openAuthSessionAsync(url, redirectTo);
+    if (result.type === 'success' && result.url) {
+      const callback = new URL(result.url);
+      const query = callback.searchParams;
+      const fragment = new URLSearchParams(callback.hash.slice(1));
+      const providerError = query.get('error_description') ?? fragment.get('error_description') ?? query.get('error');
+      if (providerError) throw new Error(providerError);
+      const code = query.get('code') ?? fragment.get('code');
+      if (code) {
+        const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+        if (exchangeError) throw exchangeError;
+      } else {
+        const accessToken = fragment.get('access_token');
+        const refreshToken = fragment.get('refresh_token');
+        if (!accessToken || !refreshToken) throw new Error(`${providerName} sign-in returned an incomplete session.`);
+        const { error: sessionError } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+        if (sessionError) throw sessionError;
+      }
+    } else if (result.type === 'cancel' || result.type === 'dismiss') {
+      return;
+    } else {
+      throw new Error(`${providerName} sign-in did not return to LOA GPT. Check the Supabase redirect URL settings.`);
+    }
+  }
+
+  async function signInWithProvider(provider: 'google' | 'azure' | 'apple') {
+    const providerName = provider === 'azure' ? 'Microsoft' : provider[0].toUpperCase() + provider.slice(1);
+    const redirectTo = Linking.createURL('auth/callback');
+    setError(''); setAuthBusy(provider); setBusy(true);
+    try {
+      const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo, skipBrowserRedirect: true, ...(provider === 'azure' ? { scopes: 'email' } : {}) },
+      });
+      if (oauthError) throw oauthError;
+      if (!data.url) throw new Error(`${providerName} sign-in could not be started.`);
+      await finishBrowserAuth(data.url, providerName);
+    } catch (authError) {
+      setError(authError instanceof Error ? authError.message : `Could not sign in with ${providerName}.`);
+    } finally { setBusy(false); setAuthBusy(''); }
+  }
+
+  async function signInWithCompanySSO() {
+    const normalizedEmail = email.trim().toLowerCase();
+    const domain = normalizedEmail.split('@')[1];
+    if (!normalizedEmail.includes('@') || !domain || !domain.includes('.')) {
+      setError('Enter your company work email first so we can find its SSO provider.'); return;
+    }
+    const redirectTo = Linking.createURL('auth/callback');
+    setError(''); setAuthBusy('sso'); setBusy(true);
+    try {
+      const { data, error: ssoError } = await supabase.auth.signInWithSSO({ domain, options: { redirectTo, skipBrowserRedirect: true } });
+      if (ssoError) throw ssoError;
+      if (!data.url) throw new Error(`No company SSO provider is configured for ${domain}. Ask your HR administrator to set up SSO.`);
+      await finishBrowserAuth(data.url, 'Company SSO');
+    } catch (authError) {
+      setError(authError instanceof Error ? authError.message : 'Could not start company SSO.');
+    } finally { setBusy(false); setAuthBusy(''); }
   }
 
   return <SafeAreaView style={styles.safe}>
@@ -62,6 +129,16 @@ export function SignInScreen() {
         <Text style={styles.fieldLabel}>Password</Text><TextInput style={styles.input} value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" placeholder="Your password" placeholderTextColor={colors.soft} onSubmitEditing={submit} returnKeyType="go"/>
         {error ? <InlineMessage tone="error" text={error}/> : null}
         <PrimaryButton title={busy ? 'Signing in…' : 'Sign in'} onPress={submit} disabled={busy} loading={busy}/>
+        <View style={styles.socialDivider}><View style={styles.socialRule}/><Text style={styles.socialDividerText}>OR CONTINUE WITH</Text><View style={styles.socialRule}/></View>
+        <View style={styles.socialButtons}>
+          <SocialButton mark="G" label="Continue with Google" onPress={() => void signInWithProvider('google')} disabled={busy} loading={authBusy === 'google'} />
+          <SocialButton mark="▦" label="Continue with Microsoft" onPress={() => void signInWithProvider('azure')} disabled={busy} loading={authBusy === 'azure'} />
+          <SocialButton mark="●" label="Continue with Apple" onPress={() => void signInWithProvider('apple')} disabled={busy} loading={authBusy === 'apple'} />
+          <Pressable style={[styles.companySSOButton, busy && styles.disabledButton]} onPress={() => void signInWithCompanySSO()} disabled={busy}>
+            {authBusy === 'sso' ? <ActivityIndicator color={colors.purple} size="small"/> : <Text style={styles.companySSOMark}>↗</Text>}
+            <Text style={styles.companySSOText}>Continue with company SSO</Text>
+          </Pressable>
+        </View>
         <View style={styles.authFoot}><Text style={styles.authFootText}>New employee? Ask your HR admin to add your work email, then register and link your account in the web portal.</Text></View>
       </View>
       <Text style={styles.privacyNote}>Your records are handled through your organization’s LOA GPT workspace.</Text>
@@ -169,13 +246,15 @@ export function EmployeePortal({ profile, onSignOut }: { profile: Profile; onSig
   const [picker, setPicker] = useState<'start' | 'end' | null>(null);
 
   const refresh = useCallback(async () => {
-    const [employeeResult, companyResult, requestsResult] = await Promise.all([
-      supabase.from('employees').select('id,full_name,employee_number,department,expected_annual_leave_days').eq('id', profile.employee_id!).eq('active', true).single(),
+    const [employeeResult, companyResult, requestsResult, fmlaResult, fmlaUsageResult] = await Promise.all([
+      supabase.from('employees').select('id,full_name,employee_number,department,expected_annual_leave_days,residence_state,work_state').eq('id', profile.employee_id!).eq('active', true).single(),
       supabase.from('organizations').select('name').eq('id', profile.organization_id).single(),
       supabase.from('leave_requests').select('id,employee_id,leave_type,other_details,start_date,end_date,day_part,notes,status,created_at,review_note,employee:employees(full_name,employee_number,department)').eq('employee_id', profile.employee_id!).order('created_at', { ascending: false }),
+      supabase.from('fmla_entitlements').select('id,period_start,period_end,eligibility_status,weekly_scheduled_hours,entitlement_hours').eq('employee_id', profile.employee_id!).order('period_start', { ascending: false }),
+      supabase.from('fmla_usage').select('entitlement_id,hours_used,usage_kind').order('work_date', { ascending: false }),
     ]);
-    if (employeeResult.error || companyResult.error || requestsResult.error) setIssue('Could not load your company profile or requests. Pull down to refresh or contact HR.');
-    else setData({ employee: employeeResult.data as Employee, companyName: companyResult.data.name, requests: (requestsResult.data ?? []) as unknown as LeaveRequest[] });
+    if (employeeResult.error || companyResult.error || requestsResult.error || fmlaResult.error || fmlaUsageResult.error) setIssue('Could not load your company profile or requests. Pull down to refresh or contact HR.');
+    else setData({ employee: employeeResult.data as Employee, companyName: companyResult.data.name, requests: (requestsResult.data ?? []) as unknown as LeaveRequest[], fmla: (fmlaResult.data ?? []) as MobileFmlaEntitlement[], fmlaUsage: (fmlaUsageResult.data ?? []) as MobileFmlaUsage[] });
     setLoading(false);
   }, [profile.employee_id, profile.organization_id]);
 
@@ -223,7 +302,12 @@ export function EmployeePortal({ profile, onSignOut }: { profile: Profile; onSig
   return <SafeAreaView style={styles.safe}><StatusBar style="light"/>
     <ScrollView contentContainerStyle={styles.pageContent} keyboardShouldPersistTaps="handled">
       <View style={styles.employeeHero}><TopBar title="LOA GPT" subtitle={data.companyName} onSignOut={onSignOut} light/><Text style={styles.eyebrowLight}>EMPLOYEE SELF-SERVICE</Text><Text style={styles.adminTitle}>Your time,<Text style={styles.heroEmLight}> your way.</Text></Text><Text style={styles.adminHeroCopy}>Send a time-off request to your HR team and track its status here.</Text></View>
-      <View style={styles.employeeSummary}><View><Text style={styles.summaryLabel}>{currentYear} APPROVED DAYS</Text><Text style={styles.summaryValue}>{yearDays}<Text style={styles.summaryExpected}> / {data.employee.expected_annual_leave_days ?? '—'} expected</Text></Text></View><View style={styles.summaryIcon}><Text style={styles.summaryIconText}>↗</Text></View></View>
+      <View style={styles.employeeSummary}><View><Text style={styles.summaryLabel}>{currentYear} APPROVED DAYS</Text><Text style={styles.summaryValue}>{yearDays}<Text style={styles.summaryExpected}> / {data.employee.expected_annual_leave_days ?? '—'} expected</Text></Text><Text style={styles.summaryExpected}>Residence: {data.employee.residence_state ?? 'Not set'} · Work: {data.employee.work_state ?? 'Not set'}</Text></View><View style={styles.summaryIcon}><Text style={styles.summaryIconText}>↗</Text></View></View>
+      {data.fmla.map(period => {
+        const used = data.fmlaUsage.filter(item => item.entitlement_id === period.id && item.usage_kind !== 'PLANNED').reduce((sum, item) => sum + Number(item.hours_used), 0);
+        const status = period.eligibility_status === 'ELIGIBLE' ? 'HR reviewed as eligible' : period.eligibility_status === 'NOT_ELIGIBLE' ? 'HR reviewed as not eligible' : 'Pending HR review';
+        return <View key={period.id} style={styles.employeeSummary}><View><Text style={styles.summaryLabel}>FMLA HOURS · {status.toUpperCase()}</Text><Text style={styles.summaryValue}>{Math.max(0, Number(period.entitlement_hours) - used).toLocaleString()}<Text style={styles.summaryExpected}> hours left</Text></Text><Text style={styles.summaryExpected}>{used.toLocaleString()} used of {Number(period.entitlement_hours).toLocaleString()} · {prettyDate(period.period_start)} – {prettyDate(period.period_end)}</Text></View><View style={styles.summaryIcon}><Text style={styles.summaryIconText}>◷</Text></View></View>;
+      })}
       <View style={styles.formCard}>
         <View style={styles.sectionHeader}><View><Text style={styles.sectionTitle}>Request time off</Text><Text style={styles.muted}>Your request is not approved until HR reviews it.</Text></View></View>
         {sent ? <InlineMessage tone="success" text="Request sent to HR. It is awaiting review and has not been approved yet."/> : null}
@@ -296,6 +380,13 @@ function PrimaryButton({ title, onPress, disabled = false, loading = false, comp
   return <Pressable onPress={onPress} disabled={disabled} style={[styles.primaryButton, compact && styles.primaryButtonCompact, disabled && styles.disabledButton]}>{loading ? <ActivityIndicator color={colors.white} size="small"/> : null}<Text style={styles.primaryButtonText}>{title}</Text></Pressable>;
 }
 
+function SocialButton({ mark, label, onPress, disabled, loading }: { mark: string; label: string; onPress: () => void; disabled: boolean; loading: boolean }) {
+  return <Pressable onPress={onPress} disabled={disabled} style={[styles.socialButton, disabled && styles.disabledButton]}>
+    {loading ? <ActivityIndicator color={colors.purple} size="small"/> : <Text style={[styles.socialMark, mark === 'G' && styles.googleMark, mark === '▦' && styles.microsoftMark, mark === '●' && styles.appleMark]}>{mark}</Text>}
+    <Text style={styles.socialButtonText}>{label}</Text>
+  </Pressable>;
+}
+
 function SecondaryButton({ title, onPress }: { title: string; onPress: () => void }) {
   return <Pressable onPress={onPress} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>{title}</Text></Pressable>;
 }
@@ -344,6 +435,19 @@ const styles = StyleSheet.create({
   input: { minHeight: 47, paddingHorizontal: 13, borderRadius: 11, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, color: colors.ink, fontSize: 14 },
   authFoot: { marginTop: 15, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.line },
   authFootText: { color: colors.muted, fontSize: 10, lineHeight: 16, textAlign: 'center' },
+  socialDivider: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 17, marginBottom: 10 },
+  socialRule: { height: 1, flex: 1, backgroundColor: colors.line },
+  socialDividerText: { color: colors.soft, fontSize: 7, fontWeight: '800', letterSpacing: 1 },
+  socialButtons: { gap: 7 },
+  socialButton: { minHeight: 38, paddingHorizontal: 11, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  socialMark: { width: 16, textAlign: 'center', color: colors.navy, fontSize: 12, fontWeight: '800' },
+  googleMark: { color: '#4285F4' },
+  microsoftMark: { color: '#1683D8', fontSize: 13 },
+  appleMark: { color: colors.navy, fontSize: 9 },
+  socialButtonText: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  companySSOButton: { minHeight: 38, paddingHorizontal: 11, borderRadius: 10, borderWidth: 1, borderColor: '#D8D2FF', backgroundColor: colors.lavender, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  companySSOMark: { color: colors.purple, fontSize: 14, fontWeight: '800' },
+  companySSOText: { color: colors.purpleDark, fontSize: 10, fontWeight: '700' },
   privacyNote: { marginTop: 22, color: colors.soft, fontSize: 9, textAlign: 'center' },
   legalLinks: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, marginTop: 10, paddingBottom: 12 },
   legalLink: { color: colors.muted, fontSize: 10, textDecorationLine: 'underline' },
