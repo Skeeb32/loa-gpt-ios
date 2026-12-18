@@ -27,7 +27,8 @@
       "@react-native-community/datetimepicker",
       "expo-router",
       "expo-sqlite",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-secure-store"
     ]
   }
 }

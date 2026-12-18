@@ -1,4 +1,5 @@
-import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
 type DocumentKind = 'terms' | 'privacy';
@@ -22,7 +23,7 @@ const documents: Record<DocumentKind, { title: string; intro: string; sections: 
     title: 'Privacy Policy',
     intro: 'Last updated December 2, 2026. This policy explains the information the LOA GPT mobile app uses, why it is used, and how to ask about or request changes to it.',
     sections: [
-      { heading: 'Information used by the app', body: 'When you sign in, Supabase Auth processes your work email and password and returns an authentication session. The app stores the session locally on your device using Expo SQLite so that you can remain signed in. The app reads the linked profile information needed for access, including your name, role, organization, and employee link.' },
+      { heading: 'Information used by the app', body: 'When you sign in, Supabase Auth processes your work email and password and returns an authentication session. On iOS, the app stores the session in the device Keychain; on Android, it uses Expo SecureStore backed by Android Keystore. The app migrates an existing local session from older app versions to secure storage when possible. The app reads the linked profile information needed for access, including your name, role, organization, and employee link.' },
       { heading: 'Employee and leave information', body: 'Depending on your role, the app may display employee names, employee numbers, departments, annual leave allowances, leave case dates and status, and leave request details. A request can include leave type, dates, full or partial day, optional notes, and the review status or note. HR views can include employee and organization leave information; employee views show the signed-in employee’s linked information and requests, subject to the organization’s Supabase access policies.' },
       { heading: 'How information is used', body: 'The app uses this information to authenticate users, connect accounts to the correct organization, display role-appropriate leave information, submit employee requests, and let authorized HR users record decisions. It is not used by this app for advertising or cross-app tracking.' },
       { heading: 'Who receives information', body: 'Information is sent to the Supabase project configured for the organization. It is available to the organization and its authorized HR users as permitted by that project’s access policies. Supabase processes data to provide its hosting, database, and authentication services under its own service terms and privacy documentation. The current mobile app code does not include advertising or analytics SDKs.' },
@@ -47,10 +48,10 @@ export function LegalDocument({ kind }: { kind: DocumentKind }) {
     </View>
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={styles.brand}>LOA GPT  ·  LEAVE, ORGANIZED</Text>
-      <Text style={styles.title}>{document.title}</Text>
+      <Text accessibilityRole="header" style={styles.title}>{document.title}</Text>
       <Text style={styles.intro}>{document.intro}</Text>
       {document.sections.map(section => <View key={section.heading} style={styles.section}>
-        <Text style={styles.heading}>{section.heading}</Text>
+        <Text accessibilityRole="header" style={styles.heading}>{section.heading}</Text>
         <Text style={styles.body}>{section.body}</Text>
       </View>)}
       <Text style={styles.footer}>For workplace leave questions, contact your organization’s HR team.</Text>
@@ -61,15 +62,15 @@ export function LegalDocument({ kind }: { kind: DocumentKind }) {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#F6F6FA' },
   header: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: '#E8E8EF', backgroundColor: '#FFFFFF' },
-  backButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
+  backButton: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   backText: { color: '#6754D5', fontSize: 32, lineHeight: 34 },
-  headerTitle: { color: '#20212B', fontSize: 15, fontWeight: '700' },
-  content: { paddingHorizontal: 22, paddingTop: 28, paddingBottom: 42 },
+  headerTitle: { flexShrink: 1, textAlign: 'center', color: '#20212B', fontSize: 15, fontWeight: '700' },
+  content: { width: '100%', maxWidth: 730, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 28, paddingBottom: 42 },
   brand: { color: '#6754D5', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   title: { marginTop: 14, color: '#20212B', fontSize: 29, fontWeight: '800', letterSpacing: -0.7 },
-  intro: { marginTop: 12, color: '#777B8D', fontSize: 13, lineHeight: 20 },
+  intro: { marginTop: 12, color: '#565B70', fontSize: 13, lineHeight: 20 },
   section: { marginTop: 22 },
   heading: { color: '#20212B', fontSize: 14, fontWeight: '700' },
-  body: { marginTop: 7, color: '#626678', fontSize: 12, lineHeight: 19 },
-  footer: { marginTop: 28, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#E8E8EF', color: '#777B8D', fontSize: 11, lineHeight: 17 },
+  body: { marginTop: 7, color: '#626678', fontSize: 15, lineHeight: 23 },
+  footer: { marginTop: 28, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#E8E8EF', color: '#565B70', fontSize: 13, lineHeight: 20 },
 });
