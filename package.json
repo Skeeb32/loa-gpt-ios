@@ -33,7 +33,16 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit"
+  },
+  "overrides": {
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.18"
+    }
+  },
+  "engines": {
+    "node": ">=22.13.0"
   },
   "private": true
 }

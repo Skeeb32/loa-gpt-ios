@@ -128,8 +128,10 @@ Apply the web project's Supabase migrations and policies to the target project b
 ## Quality checks
 
 ```bash
+npm test
 npm run lint
 npm run typecheck
+npx expo export --platform ios
 ```
 
 ## Repository layout

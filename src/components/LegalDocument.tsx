@@ -1,4 +1,5 @@
-import { Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
 type DocumentKind = 'terms' | 'privacy';
@@ -47,10 +48,10 @@ export function LegalDocument({ kind }: { kind: DocumentKind }) {
     </View>
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={styles.brand}>LOA GPT  ·  LEAVE, ORGANIZED</Text>
-      <Text style={styles.title}>{document.title}</Text>
+      <Text accessibilityRole="header" style={styles.title}>{document.title}</Text>
       <Text style={styles.intro}>{document.intro}</Text>
       {document.sections.map(section => <View key={section.heading} style={styles.section}>
-        <Text style={styles.heading}>{section.heading}</Text>
+        <Text accessibilityRole="header" style={styles.heading}>{section.heading}</Text>
         <Text style={styles.body}>{section.body}</Text>
       </View>)}
       <Text style={styles.footer}>For workplace leave questions, contact your organization’s HR team.</Text>
@@ -61,15 +62,15 @@ export function LegalDocument({ kind }: { kind: DocumentKind }) {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#F6F6FA' },
   header: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: '#E8E8EF', backgroundColor: '#FFFFFF' },
-  backButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
+  backButton: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   backText: { color: '#6754D5', fontSize: 32, lineHeight: 34 },
-  headerTitle: { color: '#20212B', fontSize: 15, fontWeight: '700' },
-  content: { paddingHorizontal: 22, paddingTop: 28, paddingBottom: 42 },
+  headerTitle: { flexShrink: 1, textAlign: 'center', color: '#20212B', fontSize: 15, fontWeight: '700' },
+  content: { width: '100%', maxWidth: 730, alignSelf: 'center', paddingHorizontal: 22, paddingTop: 28, paddingBottom: 42 },
   brand: { color: '#6754D5', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   title: { marginTop: 14, color: '#20212B', fontSize: 29, fontWeight: '800', letterSpacing: -0.7 },
-  intro: { marginTop: 12, color: '#777B8D', fontSize: 13, lineHeight: 20 },
+  intro: { marginTop: 12, color: '#565B70', fontSize: 13, lineHeight: 20 },
   section: { marginTop: 22 },
   heading: { color: '#20212B', fontSize: 14, fontWeight: '700' },
-  body: { marginTop: 7, color: '#626678', fontSize: 12, lineHeight: 19 },
-  footer: { marginTop: 28, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#E8E8EF', color: '#777B8D', fontSize: 11, lineHeight: 17 },
+  body: { marginTop: 7, color: '#626678', fontSize: 15, lineHeight: 23 },
+  footer: { marginTop: 28, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#E8E8EF', color: '#565B70', fontSize: 13, lineHeight: 20 },
 });

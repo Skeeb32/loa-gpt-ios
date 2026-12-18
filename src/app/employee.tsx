@@ -10,5 +10,5 @@ export default function EmployeeRoute() {
   if (!session) return <Redirect href="/"/>;
   if (!profile) return <Redirect href="/access"/>;
   if (!profile.employee_id) return <Redirect href="/admin"/>;
-  return <EmployeePortal profile={profile} onSignOut={() => void signOut()}/>;
+  return <EmployeePortal key={[profile.id, profile.organization_id, profile.employee_id, profile.role].join("/") } profile={profile} onSignOut={() => void signOut()}/>;
 }
