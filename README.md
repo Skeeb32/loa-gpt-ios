@@ -51,7 +51,7 @@ flowchart TD
 - Supabase OAuth sign-in for Google, Microsoft, and Apple, plus domain-based company SSO
 - **Expo WebBrowser** authentication sessions with an app deep-link callback
 - Supabase RPCs `submit_time_off_request` and `review_leave_request` for request submission and HR decisions
-- **Expo SQLite** localStorage adapter for persisted Supabase sessions on native devices
+- **Expo SecureStore** backed by iOS Keychain and Android Keystore for persisted Supabase sessions. Existing sessions migrate from the previous SQLite-backed storage on first upgrade.
 - **React Native Gesture Handler**, **Reanimated**, **Safe Area Context**, and the native date picker
 
 ## Get started

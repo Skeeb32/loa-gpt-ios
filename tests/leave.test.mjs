@@ -1,4 +1,5 @@
 import { withTimeout } from '../src/lib/network.ts';
+import { createAuthStorage } from '../src/lib/auth-storage.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { allRows, approvedDays, createSubmission, directoryTotals, draftIssue, localDay, receipt } from '../src/lib/leave.ts';
@@ -76,4 +77,42 @@ test('network calls time out and propagate caller cancellation', async () => {
   control.abort();
   await assert.rejects(request, /cancelled/);
   assert.equal(await withTimeout(async () => 42)('https://example.invalid'), 42);
+});
+
+test('native auth storage migrates existing sessions and removes legacy copies', async () => {
+  const secureValues = new Map();
+  const legacyValues = new Map([['session', 'old-session']]);
+  const secure = {
+    async getItemAsync(key) { return secureValues.get(key) ?? null; },
+    async setItemAsync(key, value) { secureValues.set(key, value); },
+    async deleteItemAsync(key) { secureValues.delete(key); },
+  };
+  const legacy = {
+    getItem(key) { return legacyValues.get(key) ?? null; },
+    setItem(key, value) { legacyValues.set(key, value); },
+    removeItem(key) { legacyValues.delete(key); },
+  };
+  const storage = createAuthStorage(secure, legacy, false);
+  assert.equal(await storage.getItem('session'), 'old-session');
+  assert.equal(secureValues.get('session'), 'old-session');
+  assert.equal(legacyValues.has('session'), false);
+  await storage.setItem('session', 'new-session');
+  assert.equal(await storage.getItem('session'), 'new-session');
+  await storage.removeItem('session');
+  assert.equal(await storage.getItem('session'), null);
+});
+
+test('web auth storage stays on the browser storage contract', async () => {
+  const values = new Map();
+  const legacy = {
+    getItem(key) { return values.get(key) ?? null; },
+    setItem(key, value) { values.set(key, value); },
+    removeItem(key) { values.delete(key); },
+  };
+  const secure = { async getItemAsync() { throw new Error('native storage should not be used on web'); } };
+  const storage = createAuthStorage(secure, legacy, true);
+  await storage.setItem('session', 'browser-session');
+  assert.equal(await storage.getItem('session'), 'browser-session');
+  await storage.removeItem('session');
+  assert.equal(await storage.getItem('session'), null);
 });
